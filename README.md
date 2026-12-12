@@ -1,147 +1,131 @@
-# HabitForge
+# Streakly
 
-HabitForge is a full-stack, data-driven web application designed to help users build and maintain consistent habits over time. It features a modern, responsive UI, real-time analytics, daily tracking, and a gamified achievements system.
+A MERN habit tracker by Harshil Bhardwaj. Streakly helps people track habits that follow different schedules. A Friday walk and a Monday walk can keep the same weekday streak alive, even with the weekend off.
 
-## Features
+![Streakly dashboard with synthetic data](docs/dashboard-1280.png)
 
-- **Authentication**: Secure JWT-based registration, login, and session restoration.
-- **Habit Tracking**: Create habits with customizable schedules (Daily, Weekdays, Custom).
-- **Daily Check-ins**: Log your daily progress with timezone-aware tracking.
-- **Contribution Graph**: A GitHub-style heatmap displaying your yearly check-in history.
-- **Real Analytics**: Actionable insights, completion trends, and performance sorting.
-- **Achievements**: Gamified milestone badges unlocked through consistent tracking.
-- **Profile Management**: Update your details and change your password securely.
-- **Responsive UI**: A polished, mobile-ready dashboard experience.
+[Mobile dashboard](docs/dashboard-375.png) · [Sign in](docs/sign-in.png) · [API](docs/API.md) · [Deployment](docs/DEPLOYMENT.md) · [AI development log](docs/AI_DEVELOPMENT_LOG.md)
 
-## Tech Stack
+## What you can do
 
-**Frontend**:
-- React
-- Vite
-- React Router
-- Axios
-- Vanilla CSS (CSS Modules)
+1. Register, sign in and create a daily, weekday or custom habit.
+2. Check off today's scheduled habits. Undo a check-in if needed. Archive to retain history or permanently delete a habit and its check-ins.
+3. Review current and best streaks, weekly progress, completion trends, yearly heatmaps and eight achievements. Perfect Week requires all scheduled habits on seven consecutive eligible days.
+4. Update your name or change your password. Password changes invalidate existing sessions.
 
-**Backend**:
-- Node.js
-- Express
-- Prisma ORM
-- MySQL
+## Assessment background
 
-**Security & Quality**:
-- JWT Authentication
-- bcrypt Password Hashing
-- Helmet & CORS
-- Express Rate Limiting
-- Zod Input Validation
+Streakly is the MERN edition of my existing HabitForge project. The assessment version retains the React pages, scheduling rules and REST interface. It replaces Prisma and MySQL with MongoDB and Mongoose on a fresh database. Changes include transactional deletion, concurrency tests, timezone corrections, separate overall streak evaluation, JWT revocation and the new Streakly visual identity. The database retains the HabitForge name for continuity. No production user data was imported.
 
 ## Architecture
 
-The application strictly separates concerns using a layered architecture:
-`Client (React) → REST API (Express) → Service Layer (Node) → ORM (Prisma) → Database (MySQL)`
-
-Backend request flow:
-`Routes → Validation Middleware → Controllers → Business Services → Prisma`
-
-## Local Setup
-
-### Prerequisites
-- Node.js (v18+)
-- MySQL (v8+)
-- Git
-
-### 1. Clone the repository
-```bash
-git clone https://github.com/yourusername/habitforge.git
-cd habitforge
+```mermaid
+flowchart LR
+  A[React / Vite] --> B[Axios]
+  B --> C[Express routes]
+  C --> D[JWT and Zod]
+  D --> E[Controllers]
+  E --> F[Services]
+  F --> G[Streak and achievement engines]
+  F --> H[Mongoose]
+  H --> I[(MongoDB replica set)]
 ```
 
-### 2. Server Setup
-```bash
-cd server
-npm install
+- **client/src** contains pages, reusable components, authentication context, route guards and API clients.
+- **server/src** contains configuration, middleware, validators, routes, controllers, services, models and calculation utilities.
+- **server/seeds** supplies the catalog and optional synthetic data. **server/tests** contains disposable database tests and timezone cases. Engine unit tests live alongside the utilities.
+
+### Data model
+
+| Collection model | Relationships and constraints |
+| --- | --- |
+| User | Unique normalized email, bcrypt hash, private token version |
+| Habit | User reference, schedule, target weekdays, appearance and optional archive timestamp |
+| HabitCheckIn | User and habit references, unique habit plus local calendar date, user/date lookup index |
+| Achievement | Unique catalog name, requirement type and positive threshold |
+| UserAchievement | Unique user/achievement pair and indexed unlock history |
+
+ObjectIds become string IDs in JSON. Check-ins store local YYYY-MM-DD keys using the supplied IANA timezone. API timestamps retain the existing ISO representation. Unscheduled days are neutral. An incomplete today gets a grace period. MongoDB references do not cascade automatically, so permanent deletion removes related check-ins in a transaction. A check-in writes the parent in its transaction to coordinate concurrent deletion and archival.
+
+## Run locally
+
+Use Node.js 24, npm and MongoDB Atlas or a local replica set. Use PowerShell. If you already have the repository, skip cloning and open its server directory. Skip copying examples if you already have local environment files.
+
+```powershell
+git clone https://github.com/Harshil1335/Streakly.git
+Set-Location Streakly/server
+npm ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
-Create a `.env` file based on `.env.example`:
-```env
-DATABASE_URL="mysql://root:password@localhost:3306/habitforge"
-JWT_SECRET="your_secure_random_string_here"
-JWT_EXPIRES_IN="7d"
-PORT=5000
-NODE_ENV="development"
-CORS_ORIGIN="http://localhost:5174"
+
+Save the generated value privately as JWT_SECRET. Configure server/.env using the following settings.
+
+| Variable | Value |
+| --- | --- |
+| MONGODB_URI | Atlas driver URI with a database name, or the local replica-set URI in the example |
+| JWT_SECRET | Random secret generated above |
+| JWT_EXPIRES_IN | 7d |
+| NODE_ENV | development |
+| PORT | 5000 |
+| CORS_ORIGIN | http://localhost:5174 or comma-separated exact frontend origins |
+| DEMO_PASSWORD | Optional development seed password, at least 12 characters and at most 72 UTF-8 bytes |
+| SEED_TIMEZONE | Optional IANA timezone, defaults to Asia/Kolkata |
+
+**Atlas setup.** Create a cluster and a database user scoped to readWrite on habitforge_mern. Allow your current IP. Copy the driver URI, set its database path to /habitforge_mern and URL-encode credentials. Keep the URI in the backend environment only.
+
+**Local alternative.** Start MongoDB with a dedicated empty data directory, then initialize a single-node replica set once. Run these commands in separate terminals with mongod and mongosh installed.
+
+```powershell
+New-Item -ItemType Directory -Path "$HOME/streakly-db" -Force
+mongod --dbpath "$HOME/streakly-db" --replSet rs0 --bind_ip 127.0.0.1
 ```
 
-### 3. Database Initialization
-```bash
-# Push the schema and apply migrations
-npx prisma migrate dev --name init
+```powershell
+mongosh --eval 'rs.initiate()'
+```
 
-# Generate the Prisma client
-npx prisma generate
+Wait for a writable primary. From the server terminal run the following.
 
-# Seed the achievement catalog
+```powershell
 npm run seed
-```
-
-### 4. Demo Data Seeding (Development Only)
-To test the dashboard, analytics, and achievements with realistic historical data, you can generate 120 days of demo check-ins for a specific user:
-```bash
-cd server
-npm run seed:demo -- your-email@example.com
-```
-*Note: This command requires an existing registered user. It will safely replace **only** that user's habit and check-in history. It refuses to execute in production.*
-
-### 5. Client Setup
-Open a new terminal window:
-```bash
-cd client
-npm install
-```
-Create a `.env` file based on `.env.example`:
-```env
-VITE_API_BASE_URL=http://localhost:5000/api
-```
-
-### 5. Run the Application
-**Backend**:
-```bash
-cd server
-npm run dev
-```
-**Frontend**:
-```bash
-cd client
+npm run seed:verify
 npm run dev
 ```
 
-## Testing
+Optionally set DEMO_PASSWORD locally and run `npm run seed:demo` in development. Sign in with demo@habitforge.example and that password. The seed creates six synthetic habits and 90 days of sample activity. Repeated runs leave an existing demo account alone.
 
-The backend includes native Node.js tests for analytics and achievement engines, as well as an integration test framework.
-```bash
-cd server
-npm test
+In a second terminal from the repository root start the frontend.
+
+```powershell
+Set-Location client
+npm ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+npm run dev
 ```
-*Note: To run destructive integration tests, you must configure a `TEST_DATABASE_URL` in your `.env`.*
 
-## Production Build
+Set VITE_API_BASE_URL to http://localhost:5000/api in client/.env. Visit http://localhost:5174. Only public configuration belongs in Vite variables.
 
-To build the React frontend for production:
-```bash
-cd client
-npm run build
-```
-The output will be placed in the `client/dist/` directory, ready to be hosted on Netlify, Vercel, or any static file host.
+## Verification
 
-## API Overview
+Run `npm test` in server and `npm run build` in client. The tests use node:test, native fetch and temporary MongoDB replica sets. First execution downloads a MongoDB binary. No Atlas credentials are needed. Run `npm audit` in both directories to check dependency advisories.
 
-The REST API is structured around four main domains. Authentication is handled via `Bearer` tokens in the `Authorization` header.
+The December 12, 2026 local run passed 71 tests with zero failures or skips, including parent tests. The production build passed. Headless Chrome signed in with synthetic data and loaded dashboard, habits, analytics, achievements, profile and password settings at 1280 and 375 pixels without page-level horizontal overflow. External font requests were blocked during capture. No hosted deployment was tested.
 
-- `/api/auth` - Registration, login, profile management.
-- `/api/habits` - CRUD operations, daily check-ins, archiving.
-- `/api/analytics` - Summary stats, heatmap contributions, completion trends.
-- `/api/achievements` - Gamification catalog and recent unlocks.
+### Manual end-to-end checklist
 
-*For detailed payload structures, refer to the client API modules.*
+- [ ] Register, reject a duplicate, sign in, reload and log out.
+- [ ] Create all three frequencies, edit a custom name and confirm the days remain selected.
+- [ ] Complete and undo a scheduled habit. Verify off-day controls and streak refresh.
+- [ ] Archive, restore and delete. Verify retained versus removed history.
+- [ ] Check weekly totals, trend filters, heatmap scrolling and recent awards.
+- [ ] Edit the profile, try an incorrect current password and then change it successfully. Sign in again.
+- [ ] Test empty, loading and error states on a phone and desktop. Refresh a deep link on the hosted frontend.
 
-## Author
-Designed and Developed by Harshil Bhardwaj.
+## Limitations and future improvements
+
+Schedule edits and restoration can reinterpret past eligibility. Schedule history would preserve previous rules. Analytics still reads lifetime history for streaks. Large accounts may benefit from incremental summaries and pagination. Bearer tokens use localStorage and are accessible to page scripts. A cookie-based session design would need CSRF protection. Rate limiting is per API process. The app has been tested locally. No hosted deployment is included.
+
+## AI development
+
+Code0 contributed model design, authentication and concurrency reviews, automated calendar tests and final review. Codex implemented the migration, independently verified recommendations, revised tests and prepared documentation. The [development log](docs/AI_DEVELOPMENT_LOG.md) distinguishes the contributions and records decisions, including why the parent transaction write was retained.

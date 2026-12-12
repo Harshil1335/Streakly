@@ -1,128 +1,42 @@
-# HabitForge API Reference
+# Streakly API
 
-All protected routes require a JWT token in the `Authorization` header:
-`Authorization: Bearer <your_token>`
+Base URL `http://localhost:5000/api`. Use JSON. All endpoints except health, registration and login require `Authorization: Bearer <token>`. Success responses contain `success: true` and `data`, with optional meta. Failures contain `success: false` and an error object with code and message.
 
-## Standard Responses
+| Method | Path | Input or result |
+| --- | --- | --- |
+| GET | /health | Process health and environment |
+| POST | /auth/register | name, email, password. Returns user, 201 |
+| POST | /auth/login | email, password. Returns user and token |
+| GET | /auth/me | Current user |
+| PUT | /auth/profile | name |
+| PUT | /auth/change-password | currentPassword, newPassword, confirmPassword. Invalidates previous tokens |
+| POST | /habits | Habit body, optional timezone query. Returns habit, 201 |
+| GET | /habits | status active, archived or all. Include timezone for isCheckedInToday |
+| GET | /habits/:id | Owned habit |
+| PUT | /habits/:id | One or more editable fields |
+| PATCH | /habits/:id/archive | Preserve history |
+| PATCH | /habits/:id/restore | Restore habit |
+| DELETE | /habits/:id | Delete habit and check-ins |
+| POST | /habits/:id/checkin | JSON timezone. Returns checkIn, 201 |
+| DELETE | /habits/:id/checkin | JSON timezone. Undo today |
+| GET | /analytics/dashboard | Summary, contributions, weekly overview and streaks |
+| GET | /analytics/summary | Completion and streak totals |
+| GET | /analytics/contributions | Daily heatmap, optional four-digit year |
+| GET | /analytics/weekly | Monday through Sunday |
+| GET | /analytics/habits | Habit performance, optional sort |
+| GET | /analytics/trend | Daily, weekly or monthly buckets |
+| GET | /analytics/insights | Insights for selected range |
+| GET | /achievements | Evaluate and return catalog, progress and new awards |
+| GET | /achievements/recent | Recent persisted awards, limit 1–10, default 3 |
 
-**Success (200 OK):**
+All analytics and achievement queries require an IANA timezone such as `?timezone=Asia%2FKolkata`. Ranges are 7d, 30d (default), 90d and year to date. Sort options are highestCompletion, lowestCompletion and longestStreak.
+
+Example habit body
+
 ```json
-{
-  "success": true,
-  "data": { ... }
-}
+{"name":"Read","description":"Ten pages","frequencyType":"CUSTOM","targetDays":[1,3,5],"color":"#5146b8","icon":"target"}
 ```
 
-**Error (400 / 401 / 403 / 404 / 500):**
-```json
-{
-  "success": false,
-  "error": {
-    "message": "Human readable error description",
-    "code": "ERROR_CODE"
-  }
-}
-```
+DAILY is the default. WEEKDAYS covers Monday–Friday. CUSTOM requires weekday numbers from Sunday (0) to Saturday (6). Example check-in body is `{"timezone":"Asia/Kolkata"}`.
 
----
-
-## Authentication (`/api/auth`)
-
-### `POST /api/auth/register`
-Creates a new user.
-- **Body**: `{ "name", "email", "password" }`
-- **Response**: `{ "user", "token" }`
-
-### `POST /api/auth/login`
-Authenticates a user.
-- **Body**: `{ "email", "password" }`
-- **Response**: `{ "user", "token" }`
-
-### `GET /api/auth/me`
-Fetches the currently authenticated user session.
-- **Headers**: Authorization required.
-- **Response**: `{ "user" }`
-
-### `PUT /api/auth/profile`
-Updates user profile information.
-- **Body**: `{ "name" }`
-- **Response**: `{ "user" }`
-
-### `PUT /api/auth/change-password`
-Changes user password securely.
-- **Body**: `{ "currentPassword", "newPassword" }`
-- **Response**: `{ "message" }`
-
----
-
-## Habits (`/api/habits`)
-
-### `POST /api/habits`
-Creates a new habit.
-- **Body**: `{ "name", "description", "frequencyType", "targetDays", "icon", "color" }`
-- **Response**: `{ "habit" }`
-
-### `GET /api/habits?status=<active|archived>&timezone=<tz>`
-Fetches the user's habits. Include `timezone` (e.g. `America/New_York`) for accurate `isCheckedInToday` calculation.
-- **Query**: `status` (optional), `timezone` (required)
-- **Response**: `[ { "id", "name", ..., "isCheckedInToday" } ]`
-
-### `PUT /api/habits/:id`
-Updates habit properties.
-
-### `DELETE /api/habits/:id`
-Permanently deletes a habit and its check-in history.
-
-### `PATCH /api/habits/:id/archive`
-Archives or restores a habit.
-- **Body**: `{ "isArchived": boolean }`
-
-### `POST /api/habits/:id/checkin`
-Logs a check-in for the current day in the provided timezone.
-- **Body**: `{ "timezone" }`
-
-### `DELETE /api/habits/:id/checkin`
-Undoes a check-in for the current day in the provided timezone.
-- **Body**: `{ "timezone" }`
-
----
-
-## Analytics (`/api/analytics`)
-
-### `GET /api/analytics/dashboard`
-Fetches comprehensive data necessary for the dashboard.
-- **Query**: `timezone` (required)
-- **Response**: `{ "summary", "weekly", "topStreaks", "contributions" }`
-
-### `GET /api/analytics/summary`
-Fetches high-level summary statistics.
-- **Query**: `timezone` (required), `range` (optional, default 30d)
-- **Response**: `{ "summary" }`
-
-### `GET /api/analytics/heatmap`
-Fetches 365 days of contribution graph data.
-- **Query**: `timezone` (required)
-- **Response**: `[ { "date", "scheduled", "completed", "completionRate", "level" } ]`
-
-### `GET /api/analytics/trend`
-Fetches completion trend data (days or months) based on range.
-- **Query**: `timezone` (required), `range` (optional)
-- **Response**: `[ { "label", "completionRate" } ]`
-
-### `GET /api/analytics/performance`
-Fetches habit-specific performance rankings.
-- **Query**: `timezone` (required), `range` (optional), `sort` (highestCompletion|lowestCompletion|longestStreak)
-
----
-
-## Achievements (`/api/achievements`)
-
-### `GET /api/achievements`
-Evaluates progress against the achievement catalog and persists new unlocks.
-- **Query**: `timezone` (required)
-- **Response**: `{ "summary", "achievements", "newlyUnlocked" }`
-
-### `GET /api/achievements/recent`
-Fetches the most recently unlocked achievements for the dashboard.
-- **Query**: `timezone` (required), `limit` (optional, default 3)
-- **Response**: `{ "achievements" }`
+Successful reads and updates return 200. Invalid IDs, schedules or requests return 400, invalid credentials or sessions 401, missing or unowned habits 404, duplicate email or daily check-in 409, oversized payloads 413 and rate limits 429.
