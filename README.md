@@ -68,7 +68,7 @@ Requirements include Node.js 24, npm and MongoDB Atlas or a local replica set.
 git clone https://github.com/Harshil1335/Streakly.git
 Set-Location Streakly/server
 npm ci
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
@@ -87,7 +87,7 @@ mongod --dbpath "$HOME/streakly-db" --replSet rs0 --bind_ip 127.0.0.1
 mongosh --eval 'rs.initiate()'
 ```
 
-After MongoDB has a writable primary, use a server terminal.
+Once MongoDB has a writable primary, run these commands in the first terminal from `Streakly/server`.
 
 ```powershell
 npm run seed
@@ -97,20 +97,21 @@ npm run dev
 
 To create synthetic demo data in development, set `DEMO_PASSWORD` locally and run `npm run seed:demo`. This creates six habits and 90 days of activity. The seeded login is `demo@habitforge.example` with the locally configured password.
 
-In another terminal, start the frontend.
+Leave the backend running. Open a second PowerShell terminal in `Streakly/server`. The first command below moves to the sibling `client` folder. If the terminal opens at the repository root instead, use `Set-Location ./client` for that step.
 
 ```powershell
-Set-Location client
+Set-Location ../client
 npm ci
-Copy-Item .env.example .env
-npm run dev
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Set `VITE_API_BASE_URL=http://localhost:5000/api` in `client/.env`, then visit http://localhost:5174.
+Confirm that `client/.env` contains `VITE_API_BASE_URL=http://localhost:5000/api`. Run `npm run dev` from `Streakly/client` and open http://localhost:5174. Use the exact frontend origin listed in `CORS_ORIGIN`.
 
 ## Verification
 
 Run `npm test` in `server` and `npm run build` in `client`. Tests use disposable MongoDB replica sets and do not require Atlas credentials. The documented local run passed 71 tests with zero failures or skips, and the frontend production build succeeded.
+
+Browser checks used a disposable MongoDB replica set. Atlas connectivity and demo account authentication were verified separately. A browser sign-in from a temporary frontend origin was blocked by CORS, so the full browser flow against Atlas remains unverified.
 
 ## Reviewer checklist
 
