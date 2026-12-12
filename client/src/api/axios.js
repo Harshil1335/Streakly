@@ -19,9 +19,10 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // If we get a 401 Unauthorized, we might want to clear the token
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && error.response.data?.error?.code === 'UNAUTHORIZED'
+        && error.config?.headers?.Authorization === 'Bearer ' + getToken()) {
       removeToken();
+      window.dispatchEvent(new Event('session-expired'));
     }
     return Promise.reject(error);
   }

@@ -7,10 +7,10 @@ export const DashboardLayout = ({ children }) => {
   const location = useLocation();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
-  
+
   // Use real authenticated user info, with fallback
   const userName = user?.name || 'User';
-  
+
   // Extract initials
   const initials = userName
     .split(' ')
@@ -26,7 +26,7 @@ export const DashboardLayout = ({ children }) => {
         setIsDropdownOpen(false);
       }
     };
-    
+
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
@@ -38,7 +38,7 @@ export const DashboardLayout = ({ children }) => {
         setIsDropdownOpen(false);
       }
     };
-    
+
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, []);
@@ -58,7 +58,7 @@ export const DashboardLayout = ({ children }) => {
           position: 'sticky',
           top: 0,
           zIndex: 20,
-          background: 'rgba(247,248,250,.8)',
+          background: 'rgba(255,255,255,.94)',
           backdropFilter: 'blur(14px)',
           borderBottom: '1px solid rgba(14,17,22,.06)',
         }}
@@ -75,28 +75,12 @@ export const DashboardLayout = ({ children }) => {
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Link to="/dashboard" style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'inherit', textDecoration: 'none' }}>
-              <div
-                className="disp"
-                style={{
-                  width: '26px',
-                  height: '26px',
-                  borderRadius: '8px',
-                  background: '#0e1116',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#fff',
-                  fontWeight: 700,
-                  fontSize: '13px',
-                }}
-              >
-                H
-              </div>
+              <img src="/streakly.svg" width="34" height="34" alt="" />
               <span
                 className="disp"
-                style={{ fontWeight: 600, fontSize: '16px', letterSpacing: '-.02em' }}
+                style={{ fontWeight: 700, fontSize: '21px', letterSpacing: '-.02em' }}
               >
-                HabitForge
+                Streakly
               </span>
             </Link>
           </div>
@@ -105,16 +89,16 @@ export const DashboardLayout = ({ children }) => {
               const isActive = location.pathname === link.path;
               return (
                 <Link
-                  key={link.path}
+                  key={link.path} aria-current={isActive ? "page" : undefined}
                   to={link.path}
                   style={{
                     padding: '7px 13px',
                     borderRadius: '8px',
-                    color: isActive ? '#0e1116' : '#6b7280',
+                    color: isActive ? '#473ba7' : '#6b7280',
                     fontWeight: isActive ? 600 : 500,
                     fontSize: '13.5px',
                     textDecoration: 'none',
-                    background: isActive ? 'rgba(14, 17, 22, 0.04)' : 'transparent',
+                    background: isActive ? '#edeafd' : 'transparent',
                   }}
                 >
                   {link.name}
@@ -122,16 +106,16 @@ export const DashboardLayout = ({ children }) => {
               );
             })}
           </nav>
-          
-          <div 
+
+          <div
             style={{ marginLeft: 'auto', position: 'relative' }}
             ref={dropdownRef}
           >
             <button
               onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-              style={{ 
-                display: 'flex', 
-                alignItems: 'center', 
+              style={{
+                display: 'flex',
+                alignItems: 'center',
                 gap: '11px',
                 background: 'transparent',
                 border: 'none',
@@ -152,7 +136,7 @@ export const DashboardLayout = ({ children }) => {
                   width: '32px',
                   height: '32px',
                   borderRadius: '50%',
-                  background: '#0e1116',
+                  background: '#5146b8',
                   color: '#fff',
                   display: 'flex',
                   alignItems: 'center',
@@ -192,7 +176,7 @@ export const DashboardLayout = ({ children }) => {
                     {user?.email}
                   </div>
                 </div>
-                
+
                 <div style={{ padding: '8px' }}>
                   <Link
                     to="/profile"
@@ -229,7 +213,7 @@ export const DashboardLayout = ({ children }) => {
                     Change Password
                   </Link>
                 </div>
-                
+
                 <div style={{ padding: '8px', borderTop: '1px solid rgba(14,17,22,.06)' }}>
                   <button
                     onClick={() => {

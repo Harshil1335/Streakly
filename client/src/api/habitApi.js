@@ -1,3 +1,4 @@
+import { getBrowserTimezone } from '../utils/timezone';
 import api from './axios';
 
 export const habitApi = {
@@ -6,11 +7,11 @@ export const habitApi = {
     const params = new URLSearchParams();
     if (status) params.append('status', status);
     if (timezone) params.append('timezone', timezone);
-    
+
     if (params.toString()) {
       url += `?${params.toString()}`;
     }
-    
+
     const response = await api.get(url);
     return response.data.data.habits;
   },
@@ -21,7 +22,7 @@ export const habitApi = {
   },
 
   createHabit: async (data) => {
-    const response = await api.post('/habits', data);
+    const response = await api.post('/habits', data, { params: { timezone: getBrowserTimezone() } });
     return response.data.data.habit;
   },
 

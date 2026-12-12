@@ -18,7 +18,7 @@ export const AuthProvider = ({ children }) => {
         setIsLoading(false);
         return;
       }
-      
+
       try {
         const response = await authApi.getMe();
         if (response.success) {
@@ -51,6 +51,12 @@ export const AuthProvider = ({ children }) => {
   const register = async (data) => {
     return await authApi.register(data);
   };
+
+  useEffect(() => {
+    const expire = () => { setUser(null); setTokenState(null); };
+    window.addEventListener('session-expired', expire);
+    return () => window.removeEventListener('session-expired', expire);
+  }, []);
 
   const logout = () => {
     clearToken();

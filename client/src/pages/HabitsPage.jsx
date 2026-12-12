@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useReducer, useState, useEffect, useMemo } from 'react';
 import { DashboardLayout } from '../layouts/DashboardLayout';
 import { HabitCard } from '../components/habits/HabitCard';
 import { HabitFilters } from '../components/habits/HabitFilters';
@@ -14,17 +14,18 @@ export const HabitsPage = () => {
   const [habits, setHabits] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
-  
+
   const [searchQuery, setSearchQuery] = useState('');
   const [frequencyFilter, setFrequencyFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ACTIVE');
-  
+
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingHabit, setEditingHabit] = useState(null);
-  
+
   const [confirmState, setConfirmState] = useState({ isOpen: false, type: null, habitId: null });
   const [stats, setStats] = useState({ bestStreak: '—', avgCompletion: '—', bestStreakHabit: '' });
 
+  const [revision, refresh] = useReducer(value => value + 1, 0);
   // Fetch habits whenever statusFilter changes
   useEffect(() => {
     let isMounted = true;
@@ -33,7 +34,7 @@ export const HabitsPage = () => {
         setIsLoading(true);
         setError(null);
         const timezone = getBrowserTimezone();
-        
+
         const [habitsData, summaryData, perfData] = await Promise.all([
           habitApi.getHabits(statusFilter.toLowerCase(), timezone),
           analyticsApi.getSummary(timezone, '30d').catch(() => null),
@@ -42,7 +43,7 @@ export const HabitsPage = () => {
 
         if (isMounted) {
           setHabits(habitsData);
-          
+
           let maxStreak = '—';
           let avgComp = '—';
           let bestHabitName = '';
@@ -87,11 +88,11 @@ export const HabitsPage = () => {
         if (isMounted) setIsLoading(false);
       }
     };
-    
+
     fetchHabits();
-    
+
     return () => { isMounted = false; };
-  }, [statusFilter]);
+  }, [statusFilter, revision]);
 
   // Filtering (client side search & frequency)
   const filteredHabits = useMemo(() => {
@@ -114,6 +115,7 @@ export const HabitsPage = () => {
     try {
       const timezone = getBrowserTimezone();
       await habitApi.checkInHabit(id, timezone);
+      refresh();
       setHabits(prev => prev.map(h => h.id === id ? { ...h, isCheckedInToday: true } : h));
     } catch (err) {
       alert(err.response?.data?.error?.message || 'Failed to check in');
@@ -124,6 +126,7 @@ export const HabitsPage = () => {
     try {
       const timezone = getBrowserTimezone();
       await habitApi.undoCheckIn(id, timezone);
+      refresh();
       setHabits(prev => prev.map(h => h.id === id ? { ...h, isCheckedInToday: false } : h));
     } catch (err) {
       alert(err.response?.data?.error?.message || 'Failed to undo check in');
@@ -137,17 +140,18 @@ export const HabitsPage = () => {
         // Retain check-in status from current state if available since update doesn't return it
         const current = habits.find(h => h.id === updated.id);
         if (current) updated.isCheckedInToday = current.isCheckedInToday;
-        
+
         setHabits(prev => prev.map(h => h.id === updated.id ? updated : h));
       } else {
         const newHabit = await habitApi.createHabit(payload);
         newHabit.isCheckedInToday = false;
-        
+
         // If we are looking at active, prepend it
         if (statusFilter === 'ACTIVE') {
           setHabits(prev => [newHabit, ...prev]);
         }
       }
+      refresh();
       setIsFormOpen(false);
       setEditingHabit(null);
     } catch (err) {
@@ -158,6 +162,7 @@ export const HabitsPage = () => {
   const handleRestore = async (id) => {
     try {
       await habitApi.restoreHabit(id);
+      refresh();
       // Remove from archived view
       if (statusFilter === 'ARCHIVED') {
         setHabits(prev => prev.filter(h => h.id !== id));
@@ -174,15 +179,17 @@ export const HabitsPage = () => {
   const handleConfirmExecute = async () => {
     const { type, habitId } = confirmState;
     setConfirmState(prev => ({ ...prev, isExecuting: true }));
-    
+
     try {
       if (type === 'ARCHIVE') {
         await habitApi.archiveHabit(habitId);
+      refresh();
         if (statusFilter === 'ACTIVE') {
           setHabits(prev => prev.filter(h => h.id !== habitId));
         }
       } else if (type === 'DELETE') {
         await habitApi.deleteHabit(habitId);
+      refresh();
         setHabits(prev => prev.filter(h => h.id !== habitId));
       }
       setConfirmState({ isOpen: false, type: null, habitId: null });
@@ -310,7 +317,7 @@ export const HabitsPage = () => {
         isOpen={confirmState.isOpen}
         title={confirmState.type === 'DELETE' ? 'Delete Habit' : 'Archive Habit'}
         message={
-          confirmState.type === 'DELETE' 
+          confirmState.type === 'DELETE'
             ? 'Are you sure you want to permanently delete this habit? All associated history will be lost. This action cannot be undone.'
             : 'Are you sure you want to archive this habit? It will be hidden from your active list and you will no longer be able to check in.'
         }

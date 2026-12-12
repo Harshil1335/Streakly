@@ -1,3 +1,4 @@
+import { useAuth } from '../context/AuthContext';
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { authApi } from '../api/authApi';
@@ -5,12 +6,13 @@ import { DashboardLayout } from '../layouts/DashboardLayout';
 import '../styles/auth.css';
 
 export const ChangePasswordPage = () => {
+  const { logout } = useAuth();
   const navigate = useNavigate();
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  
+
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -39,7 +41,8 @@ export const ChangePasswordPage = () => {
     try {
       const res = await authApi.changePassword({ currentPassword, newPassword, confirmPassword });
       if (res.success) {
-        setSuccess('Password changed successfully');
+        logout();
+        navigate('/login', { replace: true });
         setCurrentPassword('');
         setNewPassword('');
         setConfirmPassword('');
@@ -111,7 +114,7 @@ export const ChangePasswordPage = () => {
                 disabled={isSubmitting}
               />
             </div>
-            
+
             <div className="auth-field" style={{ marginTop: '8px' }}>
               <label className="auth-label" htmlFor="newPassword">New Password</label>
               <input

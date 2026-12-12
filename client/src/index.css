@@ -4,14 +4,14 @@
 
 body {
   margin: 0;
-  background: #f7f8fa;
+  background: #f7f7fc;
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-  color: #0e1116;
+  color: #201f38;
   -webkit-font-smoothing: antialiased;
 }
 
 a {
-  color: #2b54d4;
+  color: #5146b8;
   text-decoration: none;
 }
 
@@ -67,4 +67,30 @@ h2,
 /* Base button and input styling to match the theme */
 button, input {
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+
+:focus-visible { outline: 3px solid #897fe2; outline-offset: 3px; }
+header nav a:hover { background: #f5f3ff !important; }
+main, main div { min-width: 0; }
+@media (max-width: 850px) {
+  header > div { flex-wrap: wrap; gap: 10px !important; padding: 12px 16px !important; }
+  header nav { order: 3; width: 100%; margin: 0 !important; overflow-x: auto; }
+  header nav a { flex: 1; text-align: center; font-size: 12px !important; padding: 9px 5px !important; }
+  main { padding: 26px 16px 48px !important; }
+  .dashboard-columns { grid-template-columns: 1fr !important; gap: 20px !important; }
+  .stats-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+  main h1 { font-size: clamp(24px,6vw,36px) !important; overflow-wrap: anywhere; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rise { animation: none; }
+}
+
+
+@media (max-width: 610px) {
+  .daily-hero { display: grid !important; grid-template-columns: 1fr auto; gap: 14px !important; align-items: center !important; }
+  .daily-hero > div:first-child { display: contents; }
+  .daily-hero > div:first-child > div, .daily-hero p { grid-column: 1 / -1; margin: 0 !important; }
+  .daily-hero > div:last-child { grid-area: 2 / 2; }
+  .daily-hero p { font-size: 14px !important; color: #514f68 !important; }
 }

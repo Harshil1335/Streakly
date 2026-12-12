@@ -1,4 +1,4 @@
-const TOKEN_KEY = 'habitforge_token';
+const TOKEN_KEY = 'streakly_token';
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 

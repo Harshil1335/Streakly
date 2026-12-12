@@ -40,26 +40,9 @@ export const LoginPage = () => {
     <div className="auth-container">
       <div className="auth-card rise">
         <div className="auth-header">
-          <div
-            className="disp"
-            style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '12px',
-              background: '#0e1116',
-              color: '#fff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 700,
-              fontSize: '20px',
-              margin: '0 auto 20px',
-            }}
-          >
-            H
-          </div>
+          <div className="auth-brand disp"><img src="/streakly.svg" width="40" height="40" alt="" />Streakly</div>
           <h1 className="auth-title disp">Welcome back</h1>
-          <p className="auth-subtitle">Log in to HabitForge</p>
+          <p className="auth-subtitle">Pick up where you left off.</p>
         </div>
 
         {error && <div className="auth-error">{error}</div>}

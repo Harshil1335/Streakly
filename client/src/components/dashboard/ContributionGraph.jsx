@@ -2,37 +2,37 @@ import { useMemo } from 'react';
 
 export const ContributionGraph = ({ contributions = [], totalCheckIns = 0 }) => {
   const levelColors = ['#eef1f6', '#cdd9f5', '#9db4ee', '#6a8ce6', '#3b6ef5', '#1e42b0'];
-  
+
   const weeks = useMemo(() => {
     if (!contributions.length) return [];
-    
+
     // Sort just in case
     const sorted = [...contributions].sort((a, b) => a.date.localeCompare(b.date));
-    
+
     const wks = [];
     let cur = [];
-    
-    const firstDow = new Date(`${sorted[0].date}T12:00:00Z`).getDay();
+
+    const firstDow = new Date(`${sorted[0].date}T12:00:00Z`).getUTCDay();
     for (let p = 0; p < firstDow; p++) cur.push(null);
-    
+
     sorted.forEach(d => {
       // Create label
       const dt = new Date(`${d.date}T12:00:00Z`);
-      d.label = dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      d.label = dt.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
       d.color = levelColors[Math.min(d.level, 5)];
-      
+
       cur.push(d);
       if (cur.length === 7) {
         wks.push(cur);
         cur = [];
       }
     });
-    
+
     if (cur.length) {
       while (cur.length < 7) cur.push(null);
       wks.push(cur);
     }
-    
+
     return wks;
   }, [contributions]);
 
@@ -47,7 +47,7 @@ export const ContributionGraph = ({ contributions = [], totalCheckIns = 0 }) => 
   weeks.forEach((w, wi) => {
     const first = w.find((d) => d);
     if (first) {
-      const m = new Date(`${first.date}T12:00:00Z`).getMonth();
+      const m = new Date(`${first.date}T12:00:00Z`).getUTCMonth();
       if (m !== lastMonth) {
         lastMonth = m;
         monthEls.push(
@@ -61,7 +61,7 @@ export const ContributionGraph = ({ contributions = [], totalCheckIns = 0 }) => 
               fontWeight: 600,
             }}
           >
-            {new Date(`${first.date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short' })}
+            {new Date(`${first.date}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short' })}
           </div>
         );
       }

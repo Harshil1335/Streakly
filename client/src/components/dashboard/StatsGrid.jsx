@@ -8,11 +8,11 @@ export const StatsGrid = ({ summary }) => {
 
   return (
     <div
-      className="rise"
+      className="rise stats-grid"
       style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(4, 1fr)',
-        borderTop: '1px solid rgba(14,17,22,.1)',
+        background: '#fff', borderRadius: '20px', boxShadow: '0 5px 30px #332a7009',
         borderBottom: '1px solid rgba(14,17,22,.1)',
         marginBottom: '56px',
       }}

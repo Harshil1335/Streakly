@@ -2,7 +2,7 @@ import { useAuth } from '../../context/AuthContext';
 
 export const HeroSection = ({ habits }) => {
   const { user } = useAuth();
-  
+
   const firstName = user?.name ? user.name.split(' ')[0] : 'User';
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 16 ? 'Good afternoon' : 'Good evening';
@@ -12,24 +12,24 @@ export const HeroSection = ({ habits }) => {
   const completedToday = habits.filter((h) => h.isCheckedInToday).length;
   const progressPct = scheduledToday === 0 ? 0 : Math.round((completedToday / scheduledToday) * 100);
   const ringDash = `${(progressPct / 100) * 97.4} 97.4`;
-  
+
   const heroNudge =
-    progressPct === 100
+    !scheduledToday ? 'No habits scheduled for today.' : progressPct === 100
       ? 'Perfect day — every habit done.'
       : progressPct >= 60
       ? 'Almost there, keep it going.'
-      : 'A few left to close out the day.';
+      : scheduledToday - completedToday === 1 ? 'One more to go.' : 'A few left to close out the day.';
 
   return (
     <div
-      className="rise"
+      className="rise daily-hero"
       style={{
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'flex-end',
         gap: '32px',
         flexWrap: 'wrap',
-        marginBottom: '52px',
+        marginBottom: '28px', background: 'linear-gradient(115deg,#ede9ff,#e2f7f0)', padding: 'clamp(20px,4vw,38px)', borderRadius: '24px',
       }}
     >
       <div style={{ maxWidth: '640px' }}>
@@ -37,7 +37,7 @@ export const HeroSection = ({ habits }) => {
           style={{
             fontSize: '12px',
             fontWeight: 600,
-            color: '#9aa0ab',
+            color: '#5146b8',
             letterSpacing: '.14em',
             textTransform: 'uppercase',
             marginBottom: '16px',
@@ -66,7 +66,7 @@ export const HeroSection = ({ habits }) => {
             maxWidth: '440px',
           }}
         >
-          You've completed <strong style={{ color: '#0e1116' }}>{completedToday} of {scheduledToday}</strong> habits today. {heroNudge}
+          You've completed <strong style={{ color: '#0e1116' }}>{completedToday} of {scheduledToday}</strong> {scheduledToday === 1 ? 'habit' : 'habits'} today. {heroNudge}
         </p>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
@@ -78,7 +78,7 @@ export const HeroSection = ({ habits }) => {
               cy="18"
               r="15.5"
               fill="none"
-              stroke="#3b6ef5"
+              stroke="#5146b8"
               strokeWidth="3.2"
               strokeLinecap="round"
               strokeDasharray={ringDash}
