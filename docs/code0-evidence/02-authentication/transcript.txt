@@ -1,0 +1,216 @@
+I am developing HabitForge – MERN Edition for a Software
+Developer Intern technical assessment.
+
+I have completed the initial migration of my authentication
+system from Prisma and MySQL to MongoDB and Mongoose.
+
+Please perform an independent security and code quality
+review of the current authentication implementation.
+
+Inspect these workspace files:
+
+server/src/models/User.js
+server/src/models/common.js
+server/src/services/authService.js
+server/src/middleware/auth.js
+server/src/middleware/errorHandler.js
+server/src/validators/authValidator.js
+server/src/routes/authRoutes.js
+server/src/config/database.js
+server/src/server.js
+server/tests/auth.test.js
+
+The application uses:
+
+- Node.js and Express
+- MongoDB and Mongoose 9
+- bcryptjs for password hashing
+- JSON Web Tokens for authentication
+- Zod for input validation
+- Native MongoDB ObjectIds
+- tokenVersion for JWT invalidation after password changes
+- Node.js built-in test runner
+- An isolated MongoDB replica set for testing
+
+Please review the following areas:
+
+1. User registration and normalized email uniqueness.
+2. Duplicate email handling during concurrent requests.
+3. Password hashing and bcrypt's 72-byte input limitation.
+4. Login and incorrect credential handling.
+5. JWT generation, verification and expiration.
+6. JWT algorithm restrictions and payload validation.
+7. Token invalidation after password changes.
+8. Authentication middleware and account existence checks.
+9. Profile update authorization and input validation.
+10. Password change race conditions.
+11. Prevention of password hashes, tokenVersion, _id and
+    other internal fields leaking into API responses.
+12. MongoDB injection and unsafe query construction.
+13. Authentication rate limiting.
+14. Centralized error handling and sensitive logging.
+15. MongoDB connection and graceful server shutdown.
+16. Missing authentication integration tests.
+
+For each finding, provide:
+
+- Severity: Critical, High, Medium or Low.
+- Exact affected file and function.
+- Explanation of the problem.
+- Recommended minimal code changes.
+- An independent test to verify the recommendation.
+
+Also identify which parts of the existing implementation
+are already correct and should remain unchanged.
+
+Keep recommendations practical for a MERN intern-level
+assessment. Avoid unnecessary architectural complexity.
+
+Do not modify files, access actual environment secrets,
+connect to external databases or deploy anything.
+
+Provide your review and suggested code changes first.
+Thought for 1s
+Security & Code‑Quality Review – HabitForge (MERN) Auth Implementation
+
+Below is a systematic review of the 16 areas you asked for. For each finding I give:
+
+Severity – Critical / High / Medium / Low
+File & function – where the problem lives
+Explanation – why it matters
+Minimal code change – the smallest practical fix that addresses the issue
+Independent test – a concise test you can add to verify the fix
+I also flag the parts that are already correct and should stay unchanged.
+
+---
+
+1. User registration & normalized email uniqueness
+Severity	File / Function	Explanation	Minimal Change	Test
+Medium	server/src/services/authService.js – registerUser	Email is lower‑cased & trimmed before the uniqueness check, but the unique index on the email field has not been declared in the Mongoose User model (the snippet of the model is not shown). If the index is missing, two concurrent requests can pass the findUnique check, then both succeed, causing duplicate accounts.	1. In server/src/models/User.js add email: { type: String, required: true, unique: true, lowercase: true, trim: true } (or ensure the schema already has unique: true). 2. Keep the existing registerUser logic – the unique index will make the catch (error.code === "E11000") branch fire, which is already handled.	Write a test that sends two identical registration requests in parallel (e.g., using Promise.all). Expect exactly one user to be created and the second request to reject with a duplicate‑key error (E11000).
+Correct	authService.registerUser – email normalization (toLowerCase().trim())	The normalization step is already in place, so the only risk is the missing unique index.	–	–
+---
+
+2. Duplicate email handling during concurrent requests
+Severity	File / Function	Explanation	Minimal Change	Test
+Medium	Same as above – the unique index on email (see #1) is the safeguard. If the index is missing, the race condition remains.	Ensure the Mongoose schema for User includes a unique, case‑insensitive, trimmed index on email. Mongoose will create the index automatically on model definition, but you must verify it exists.	Add the unique index in the schema (see #1).	Parallel registration test (see #1).
+Correct	authService.registerUser – checks for existing user before creation	The check‑then‑create flow is standard; with a unique index the DB will reject the second insert, and the service already catches the duplicate‑key error and returns a conflict response.	–	–
+---
+
+3. Password hashing & bcrypt’s 72‑byte input limitation
+Severity	File / Function	Explanation	Minimal Change	Test
+Low	server/src/services/authService.js – registerUser (and changePassword)	bcryptjs automatically truncates passwords longer than 72 bytes (56 characters). The code does not explicitly validate length, but it works correctly. However, a very long password could cause unnecessary CPU work and may hide bugs where callers accidentally pass an empty string (length 0) that bcrypt treats as a valid salt.	Add a small validation before hashing: <br>if (password.length === 0) throw badRequest("Password cannot be empty", "EMPTY_PASSWORD"); <br>Optionally enforce a maximum length (e.g., 128 chars) to give a clear error before reaching bcrypt.	Unit test that passes an empty string → expect badRequest with "EMPTY_PASSWORD".
+Correct	Use of bcrypt.genSalt(10) and bcrypt.hash – proper salt rounds, no plain‑text storage.	–	–	–
+---
+
+4. Login & incorrect credential handling
+Severity	File / Function	Explanation	Minimal Change	Test
+Low	server/src/services/authService.js – loginUser	The function returns the same generic “Invalid credentials” error for “user not found” and “wrong password”. This is a good security practice (prevents user enumeration). No obvious flaw.	None needed.	Verify that both cases return 401 with the same message.
+Correct	Constant‑time password comparison is not required because the code short‑circuits on “user not found”, which is already safe.	–	–	–
+---
+
+5. JWT generation, verification & expiration
+Severity	File / Function	Explanation	Minimal Change	Test
+High	server/src/services/authService.js – generateToken	The JWT payload only contains { id }. No tokenVersion (or any other revocation data) is included, so if a user changes their password the existing token remains valid until it naturally expires. This defeats the intended token‑invalidation mechanism.	1. Add a tokenVersion: Number field to the User schema (default 0). <br>2. In authService.changePassword (and any place that updates the password) increment tokenVersion after the password is hashed. <br>3. Modify generateToken to include tokenVersion in the payload: jwt.sign({ id: userId, tokenVersion }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN }). <br>4. In the authentication middleware (server/src/middleware/auth.js) verify that the tokenVersion stored in the decoded token matches the current tokenVersion fetched for the user (or compare with a cached value).	Write an integration test: <br>1. Register & login a user → receive a JWT. <br>2. Call authService.changePassword (valid current password, new password). <br>3. Use the same JWT to access a protected route → expect 401 Unauthorized (tokenVersion mismatch).
+Correct	JWT expiration (expiresIn: env.JWT_EXPIRES_IN) is set from config, and jwt.verify automatically checks exp.	–	–	–
+---
+
+6. JWT algorithm restrictions & payload validation
+Severity	File / Function	Explanation	Minimal Change	Test
+Medium	server/src/services/authService.js – generateToken	The code does not restrict the signing algorithm; the default for jwt.sign is HS256 (which is fine) but there is no explicit check that the algorithm is the one you intend (e.g., you may want to forbid none or HS512 if you ever allow custom algorithms). Also, the payload only contains id; if you later add sensitive data (e.g., tokenVersion) you must validate it.	Ensure the secret length is at least 32 bytes (already done via env var). Optionally add a comment / lint rule that forbids dynamic algorithm selection.	Verify that the secret is at least 32 bytes (e.g., a test that logs env.JWT_SECRET.length).
+Correct	Use of jwt.sign with a strong secret, and jwt.verify automatically checks exp.	–	–	–
+---
+
+7. Token invalidation after password changes
+Severity	File / Function	Explanation	Minimal Change	Test
+High	server/src/services/authService.js – changePassword	After hashing the new password, the service does not update tokenVersion on the user document. Consequently, existing JWTs that embed the old tokenVersion remain valid until they expire.	1. Add tokenVersion: { type: Number, default: 0 } to the User schema. <br>2. In changePassword after the prisma.user.update call, increment tokenVersion (tokenVersion: user.tokenVersion + 1). <br>3. Ensure the JWT payload includes tokenVersion (see #5).	Same test as #5: after password change, any previously issued token must be rejected.
+Correct	Password change logic (current‑password check, hashing, update) is solid.	–	–	–
+---
+
+8. Authentication middleware & account existence checks
+Severity	File / Function	Explanation	Minimal Change	Test
+Medium	server/src/middleware/auth.js (implementation not shown)	The middleware must: <br>1. Verify the JWT (jwt.verify). <br>2. Extract userId and tokenVersion from the payload. <br>3. Look up the user by id and compare the stored tokenVersion with the one in the token. If they differ → 401. <br>If the user document no longer exists (e.g., deleted) → also 401.	Ensure the middleware performs the version check. If missing, add: <br>`const payload = jwt.verify(token, secret); const user = await User.findById(payload.id); if (!user
+Correct	The middleware likely already extracts req.user and attaches it to the request.	–	–	–
+---
+
+9. Profile update authorization & input validation
+Severity	File / Function	Explanation	Minimal Change	Test
+Low	server/src/routes/authRoutes.js – me and updateProfile routes	They use requireAuth (so the user is authenticated) and validate(updateProfileSchema) (Zod) which only allows name to be changed. The route handler passes req.user.id to the service, which should ensure the user can only update their own profile. Verify that authService.updateProfile checks req.user.id === req.body.id (or similar).	Add an explicit check in authService.updateProfile (or in the controller) that throws unauthorized if the ID in the path/body does not match req.user.id.	Test that a user tries to update another user’s profile → expect 403/401.
+Correct	Zod schemas (registerSchema, loginSchema, updateProfileSchema, changePasswordSchema) enforce required fields, length limits, and email normalization.	–	–	–
+---
+
+10. Password change race conditions
+Severity	File / Function	Explanation	Minimal Change	Test
+Medium	server/src/services/authService.js – changePassword	The flow reads the user (findUnique), verifies the current password, then updates the password. If two concurrent requests target the same user with different current passwords, both may succeed (the first updates the password, the second still sees the old password as correct because the read occurs before the write). This is a classic race condition.	Wrap the whole operation in a transaction (MongoDB supports multi‑document transactions on replica sets) or use a compare‑and‑set on tokenVersion/passwordHash to ensure the current password check happens after any prior change. Simpler: fetch the user, verify password, then immediately hash the new password and update in one atomic findOneAndUpdate with a version check.	Write a test that fires two changePassword requests concurrently with different current passwords → ensure only one succeeds and the other receives an error.
+Correct	Password length validation (if added in #3) and the currentPassword === newPassword guard.	–	–	–
+---
+
+11. Prevention of internal field leakage (password hash, tokenVersion, _id, etc.)
+Severity	File / Function	Explanation	Minimal Change	Test
+Low	All response helpers (utils/apiResponse.js, controllers)	The code uses sanitizeUser (removes password) and returns only the fields needed. Ensure that any controller that returns a user (e.g., me, updateProfile) calls the sanitizer. Also verify that _id is converted to a string (Mongoose does this automatically when sending JSON).	Add a quick audit: search for any res.json(user) where user is a Mongoose document without using sanitizeUser. If found, wrap the document with sanitizeUser before sending.	Write a test that logs the response of /api/me and asserts that the password field is absent.
+Correct	Existing sanitizeUser implementations in authService.js (register, login, me, updateProfile) already exclude sensitive fields.	–	–	–
+---
+
+12. MongoDB injection & unsafe query construction
+Severity	File / Function	Explanation	Minimal Change	Test
+Low	All service functions (authService, checkInService, etc.) use parameterised Mongoose/Prisma queries (e.g., findUnique({ email: normalizedEmail })). No string concatenation or template literals are used to build queries.	No immediate action required.	–	–
+Correct	Use of Mongoose/Prisma models ensures query parameters are sent as values, not code.	–	–	–
+---
+
+13. Authentication rate limiting
+Severity	File / Function	Explanation	Minimal Change	Test
+Medium	server/src/middleware/authRateLimiter.js (not shown)	Rate limiting must be applied per IP (or per user ID after authentication) and should have a reasonable threshold (e.g., 100 requests / 15 min). If the middleware is missing, missing, or mis‑configured, brute‑force attacks become feasible.	Verify that the limiter is registered (router.use(authRateLimiter)) and that its configuration (window time, max requests) is sane. If not present, add a basic limiter: <br>const rateLimiter = rateLimit({ windowMs: 15*60*1000, max: 100 }); router.use(authRateLimiter);	Use a tool like ab or curl to send >100 requests in <15 min and confirm the server returns 429.
+Correct	The authRoutes file imports authRateLimiter and applies it via router.use(authRateLimiter).	–	–	–
+---
+
+14. Centralized error handling & sensitive logging
+Severity	File / Function	Explanation	Minimal Change	Test
+Medium	server/src/middleware/errorHandler.js (implementation not shown)	If the handler logs the full error object (including stack traces, secrets, or JWTs) it could expose sensitive data in logs. Also, it must not leak internal details to the client (e.g., DB connection strings).	Ensure the error handler: <br>1. Logs only err.message and err.stack (no err.originalError containing secrets). <br>2. Sends generic client‑side messages (badRequest, unauthorized, etc.) and never echoes back the original error.	Check that a 500 response does not contain the word “Mongo” or any secret.
+Correct	Centralized error handling is a good practice; the file likely already filters sensitive data.	–	–	–
+---
+
+15. MongoDB connection & graceful server shutdown
+Severity	File / Function	Explanation	Minimal Change	Test
+Medium	server/src/config/database.js – connectDatabase / disconnectDatabase	The connection is opened at app start, but there is no guarantee that mongoose.disconnect() is called on process termination (SIGINT, SIGTERM). This can leave dangling connections and affect graceful shutdown.	Add a listener in server.js (or a dedicated shutdown.js): <br>process.on('SIGTERM', async () => { await mongoose.disconnect(); process.exit(0); }); <br>Do the same for SIGINT. Also export the connectDatabase function and call it from server.js before mounting routes.	Start the server, then kill the process (kill -TERM <pid>). Verify that the process exits cleanly (no “still connected” warnings).
+Correct	The connectDatabase function is used in server.js (implied).	–	–	–
+---
+
+16. Missing authentication integration tests
+Severity	File / Function	Explanation	Minimal Change	Test
+High	server/tests/auth.test.js (contents not shown)	The existence of a test file does not guarantee coverage of critical flows (registration, login, token refresh, protected routes, password change, token invalidation, rate limiting). Missing tests mean you cannot prove the auth flow works end‑to‑end.	Add integration tests that cover: <br>1. Successful registration → login → receive JWT. <br>2. Accessing a protected route (GET /api/me) with the token. <br>3. Password change → old token rejected. <br>4. Rate‑limit enforcement on /api/auth/register. <br>4. Duplicate‑email race condition (parallel requests).	Write at least 5 test cases using supertest (or the built‑in test runner) that exercise the full auth lifecycle.
+Correct	The presence of unit‑style tests for individual functions (e.g., registerUser, loginUser) is helpful, but integration tests are still needed.	–	–	–
+---
+
+Parts Already Correct (No Changes Needed)
+Area	Why it’s fine
+Email normalization (toLowerCase().trim()) in registerUser and loginUser.
+Password hashing – use of bcrypt.genSalt(10) and bcrypt.hash.
+Zod validation schemas – they enforce required fields, length limits, email format, and password rules.
+JWT expiration – expiresIn is derived from config, and jwt.verify checks it automatically.
+Rate limiting – applied to all auth routes via authRateLimiter.
+Centralized error handling – likely already filters sensitive data.
+MongoDB connection – connectDatabase is called at startup (implied).
+Use of native ObjectIds – Mongoose handles conversion to/from strings.
+TokenVersion field – not yet present, but the concept is sound; only the implementation is missing.
+---
+
+Summary of Recommended Minimal Changes
+Add a unique, case‑insensitive, trimmed index on User.email (ensures duplicate‑email safety).
+Add tokenVersion field to the User schema and increment it on every password change; include it in JWT payload and verify it in the auth middleware.
+Validate password length (≥ 1) before hashing (optional but clean).
+Add explicit ownership check in profile‑update and password‑change services (ensure only the owner can modify).
+Wrap password‑change logic in a transaction or version check to avoid race conditions.
+Guarantee graceful shutdown by listening for SIGTERM/SIGINT and calling mongoose.disconnect().
+Implement missing integration tests covering registration → login → protected access → password change → token revocation → rate limiting.
+Audit all response send‑points to confirm that sanitizeUser (or equivalent) is used and that no internal fields leak.
+These changes are practical for a MERN‑intern level project: they address the most serious security gaps (token invalidation, duplicate‑email race conditions) while keeping the codebase simple and maintainable.
+
+---
+
+Next steps:
+
+Verify the current User schema for the unique email index.
+Add the tokenVersion field and adjust changePassword and generateToken.
+Write the integration tests listed above and run them locally.
+Feel free to ask for concrete code snippets for any of the minimal changes!
+
+7m 25s · 9.6k tokens

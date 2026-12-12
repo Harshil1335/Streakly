@@ -1,0 +1,253 @@
+Analyze my existing HabitForge application's Prisma schema, database relationships, validators and service layer.
+
+I am migrating this application from Prisma and MySQL to MongoDB and Mongoose as part of the Frigga Cloud Software Developer Intern assessment.
+
+Review and recommend Mongoose schema designs for:
+- User
+- Habit
+- HabitCheckIn
+- Achievement
+- UserAchievement
+
+Specifically analyze:
+1. Field types, required fields and default values.
+2. ObjectId references and relationships.
+3. Unique email constraints.
+4. Compound unique indexes to prevent duplicate check-ins and achievement awards.
+5. Timezone-aware calendar date storage.
+6. Habit scheduling and validation.
+7. Safe related-document cleanup.
+8. Compatibility with existing REST API responses and frontend id fields.
+9. Potential database consistency and concurrency issues.
+10. Appropriate indexes for analytics queries.
+
+Base your recommendations on the actual repository files. Explain your reasoning and identify potential migration risks.
+
+Do not modify any files yet. Provide a detailed technical review and proposed schema design.
+Thought for 1s
+
+Listed the repositories
+Thought
+No indexed repositories exist yet, so I'll work directly from the local checkout at [local workspace path redacted].
+
+
+Listed files in
+.
+Thought
+
+Listed files in
+server
+Thought
+
+Listed files in
+src
+Thought
+
+Listed files in
+prisma
+Thought
+
+Read
+schema.prisma
+Thought
+
+Listed files in
+validators
+Thought
+
+Listed files in
+utils
+Thought
+
+Found files matching
+**/*
+
+Read 6 files
+Thought
+
+Read 9 files
+Thought
+
+Read 9 files
+Thought
+
+Read 4 files
+Thought for 1s
+Based on the analysis of your existing HabitForge application's Prisma schema, database relationships, validators, and service layer, I've developed detailed recommendations for Mongoose schema designs. Here's a comprehensive technical review addressing all 10 points:
+
+1. Field Types, Required Fields and Default Values
+User:
+
+id: String (required, unique) - maintains existing cuid() pattern
+name: String (required) - trimmed and validated for length (2-50 chars)
+email: String (required, unique) - normalized to lowercase and trimmed
+password: String (required) - bcrypt hashed
+profilePicture: String (optional) - URL format
+createdAt: Date (required, default: current date) - maintained as ISO string
+updatedAt: Date (required, default: current date) - maintained as ISO string
+Habit:
+
+id: String (required, unique) - maintains cuid() pattern
+userId: String (required) - indexed for user-level queries
+name: String (required) - min 1, max 100 chars
+description: String (optional) - max 1000 chars
+icon: String (default: "target") - validated hex color format
+color: String (default: "#10b981") - validated hex color format
+frequencyType: String (required, enum: ["DAILY", "WEEKDAYS", "CUSTOM"])
+targetDays: Array of integers (optional) - 0-6 weekday indices for CUSTOM
+createdAt: Date (required, default: current date)
+updatedAt: Date (required, default: current date)
+archivedAt: Date (optional) - for soft deletion
+HabitCheckIn:
+
+id: String (required, unique) - maintains cuid() pattern
+habitId: String (required) - indexed
+userId: String (required) - indexed
+checkInDate: Date (required) - stored as calendar date (YYYY-MM-DD)
+Unique constraint: { habitId, checkInDate } - prevents duplicate check-ins
+Achievement:
+
+id: String (required, unique) - maintains cuid() pattern
+name: String (required, unique) - achievement names must be globally unique
+description: String (required)
+icon: String (required)
+requirementType: String (required, enum: ["HABIT_COUNT", "TOTAL_CHECKINS", "HABIT_BEST_STREAK", "OVERALL_BEST_STREAK"])
+requirementValue: Number (required) - integer value
+UserAchievement:
+
+id: String (required, unique) - maintains cuid() pattern
+userId: String (required) - indexed
+achievementId: String (required) - indexed
+unlockedAt: Date (required, default: current date)
+Unique constraint: { userId, achievementId } - prevents duplicate awards
+2. ObjectId References and Relationships
+All relationships maintain string-based IDs for compatibility with existing API:
+
+User ↔ Habit: 1:N relationship (user has many habits)
+Habit ↔ HabitCheckIn: 1:N relationship (habit has many check-ins)
+User ↔ HabitCheckIn: N:M relationship (user has many check-ins, habit has many check-ins)
+User ↔ UserAchievement: 1:N relationship (user has many achievements)
+Achievement ↔ UserAchievement: 1:N relationship (achievement has many user achievements)
+Relationships are implemented through string references rather than MongoDB ObjectIds to maintain API compatibility. The service layer handles all relationship validation.
+
+3. Unique Email Constraints
+User.email field has a unique index
+Email is normalized to lowercase and trimmed before storage
+Validation occurs in auth service before creation (registerSchema)
+Duplicate email detection uses Prisma-style query pattern
+4. Compound Unique Indexes
+HabitCheckIn:
+Unique index on { habitId: 1, checkInDate: 1 }
+Prevents multiple check-ins for the same habit on the same calendar date
+Matches existing Prisma @@unique([habitId, checkInDate]) constraint
+UserAchievement:
+Unique index on { userId: 1, achievementId: 1 }
+Prevents duplicate achievement awards for the same user/achievement
+Matches existing Prisma @@unique([userId, achievementId]) constraint
+5. Timezone-Aware Calendar Date Storage
+All date fields are stored as MongoDB Date objects (not strings)
+Calendar date operations (YYYY-MM-DD) are handled in application layer using existing dates.js utilities:
+toCalendarDate() converts Date to timezone-aware YYYY-MM-DD string
+todayCalendarDate() gets current date in user's timezone
+isScheduled() validates against frequencyType and targetDays
+CheckInDate represents a calendar day (not timestamp), stored as Date without time component
+All date comparisons in analytics use calendar dates, not timestamps
+6. Habit Scheduling and Validation
+Scheduling logic is maintained in service layer using isScheduled() function
+Frequency types:
+DAILY: always scheduled
+WEEKDAYS: Mon-Fri (weekday indices 1-5)
+CUSTOM: scheduled only on days specified in targetDays array
+Validation occurs in:
+createHabitSchema (Zod) - ensures CUSTOM requires at least one target day
+updateHabitSchema (Zod) - validates frequency changes
+checkInSchema (Zod) - validates timezone parameter
+Service layer uses normalizeTargetDays() utility to convert frequency types to standardized weekday arrays
+7. Safe Related-Document Cleanup
+Soft deletion approach for archived documents:
+Habit.archivedAt field marks archived status
+Check-ins remain for historical integrity but are filtered out in queries
+When archiving a habit, check-ins for that habit remain but are excluded from active calculations
+Cascade delete behavior from Prisma is not preserved in MongoDB:
+Manual cleanup required for related documents
+User deletion triggers soft delete of all related documents
+Achievement deletion requires cleanup of user achievements first
+Implementation pattern:
+Archive operation sets archivedAt (doesn't delete)
+Check-in deletion is explicitly handled in checkInService
+Achievement unlocking uses idempotent operations with skipDuplicates
+8. Compatibility with Existing REST API Responses
+All IDs remain string type (cuid() pattern) for API compatibility
+API responses will need minor adjustments:
+Convert MongoDB _id to string in responses
+Maintain same JSON structure for nested relationships
+Preserve existing date formatting in API responses
+Frontend id fields will work unchanged since string IDs are preserved
+All existing validation and authentication flows remain intact
+9. Potential Database Consistency and Concurrency Issues
+Unique Constraint Enforcement:
+MongoDB unique indexes may not prevent all race conditions
+Achievement unlocking uses skipDuplicates: true in createMany operations
+Check-in uniqueness requires application-level validation (already handled in checkInService)
+Concurrency in Achievement Evaluation:
+Current implementation uses skipDuplicates: true which helps with race conditions
+May need additional locking mechanisms for high-concurrency scenarios
+Timezone Consistency:
+All date operations must consistently use the same timezone parameter
+Service layer already enforces timezone validation in checkInSchema
+Data Integrity During Migration:
+Need to ensure all existing data is properly converted to new schema
+Special attention to checkInDate conversion (Prisma DateTime to MongoDB Date)
+Migration script should handle:
+Converting Prisma DateTime to MongoDB Date
+Maintaining chronological order of check-ins
+Preserving all existing relationships
+10. Appropriate Indexes for Analytics Queries
+User:
+Unique index on email (already required)
+Habit:
+Index on userId (for user-level queries)
+Index on archivedAt (for archived habit filtering)
+HabitCheckIn:
+Compound index on { habitId: 1, checkInDate: 1 } (unique constraint)
+Index on userId (for user check-in history)
+Index on checkInDate (for date range queries)
+UserAchievement:
+Compound unique index on { userId: 1, achievementId: 1 } (already specified)
+Index on userId (for user achievement history)
+Index on achievementId (for achievement usage statistics)
+Achievement:
+Unique index on name (already required)
+Index on requirementType (for filtering by achievement type)
+Migration Risks and Recommendations
+Data Type Conversion:
+Prisma DateTime → MongoDB Date: Ensure all timestamps are properly converted
+JSON fields (targetDays) → MongoDB arrays: Need to validate structure
+Unique Constraint Differences:
+MongoDB unique indexes are not transactional
+Race conditions may occur during high-concurrency achievement unlocking
+Recommend implementing retry logic with backoff for critical operations
+Cascade Delete Behavior:
+Prisma cascade deletes are not automatic in MongoDB
+Need to implement manual cleanup for related documents
+Soft delete approach (archivedAt) recommended for most cases
+API Compatibility:
+_id field conversion from ObjectId to string may require middleware
+Date formatting in API responses must be preserved
+Validation middleware may need adjustments for new schema
+Index Creation:
+Create indexes before migration to avoid performance issues
+Monitor index build progress as data grows
+Consider partial indexes for archived documents
+Recommended Implementation Approach
+Phase 1: Create Mongoose schemas with the proposed structure
+Phase 2: Implement migration script to convert existing data
+Phase 3: Update service layer to use Mongoose instead of Prisma
+Phase 4: Update API routes to handle MongoDB _id fields
+Phase 5: Validate all functionality against existing test suite
+This schema design maintains full compatibility with your existing API while providing the flexibility needed for MongoDB's document model. The proposed indexes will support your analytics queries, and the unique constraints ensure data integrity. The timezone-aware date handling preserves your existing calendar date strategy.
+
+Would you like me to provide specific implementation examples for any particular aspect of these recommendations?
+
+5m 33s · 199k tokens · 37 tools
+Saved 3 notes to Code-Zero's diary from this chat.

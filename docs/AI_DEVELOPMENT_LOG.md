@@ -2,6 +2,8 @@
 
 ## Activity 1 — MongoDB schema design
 
+Evidence: [Transcript](code0-evidence/01-schema-design/transcript.txt) · [original screenshot](code0-evidence/01-schema-design/screenshot.png)
+
 The developer reported using the official Frigga Cloud Code0 VS Code extension through OpenRouter and supplied the resulting review. Codex prepared the prompt, independently compared the review with the repository, implemented the models and ran the tests.
 
 ### Prompt provided for this activity
@@ -81,6 +83,8 @@ From server run `node --test tests/*.test.js src/utils/*.test.js`. At Phase 2, 1
 
 
 ## Activity 2 — Authentication review
+
+Evidence: [Transcript](code0-evidence/02-authentication/transcript.txt). Screenshot not included in supplied evidence.
 
 The developer supplied the security review. The following is the Codex handoff prompt. The extension input transcript was not supplied separately.
 
@@ -173,6 +177,8 @@ Codex implemented the changes and ran the isolated suites with Node's test runne
 
 
 ## Activity 3 — Check-in concurrency review
+
+Evidence: [Transcript](code0-evidence/03-checkin-concurrency/transcript.txt). Screenshot not included in supplied evidence.
 
 The developer supplied Code0's review. This is the handoff prompt, with no independent transcript of edits in the extension.
 
@@ -285,6 +291,8 @@ Code0 recognized the unique index, HTTP conflict mapping and atomic undo. It als
 Codex expanded the existing two-request test to four parallel requests and asserted the complete target-day array after switching from custom to daily. The isolated HTTP test observed one 201 and three 409 responses, retained history on archive and found no orphan after racing check-in with deletion. All 21 tests passed. This run did not force every possible interleaving. The suggested timezone boundary coverage is reserved for Activity 4.
 
 ## Activity 4 — Code0 wrote the calendar tests
+
+Evidence: [Transcript and copied diff](code0-evidence/04-timezone-testing/transcript.txt). Screenshot not included in supplied evidence.
 
 Code0 created `server/tests/timezone.test.js` under a single-file authorization. The developer shared the edit approval screen and Code0's completion report. The following is the handoff prompt. Any changes in the extension input are unconfirmed.
 
@@ -420,6 +428,8 @@ Codex corrected the comments and boundary fixtures, froze the clock for the curr
 
 ## Activity 5 — Final independent review
 
+Evidence: [Transcript](code0-evidence/05-security-review/transcript.txt). Screenshot not included in supplied evidence.
+
 The developer provided Code0's final review before the Streakly rebrand. The handoff prompt follows. No separate transcript of changes to the submitted prompt was supplied.
 
 ```text
@@ -554,3 +564,6 @@ Codex applied the recommendation to extend rate limiting across the API. A test 
 Retained the parent write for the deletion race described in Activity 3. Model initialization already precedes listening. Existing unique indexes cover normalized email and check-in races. The calendar validator already round-trips the parsed date. Added an explicit February 30 rejection test. UserAchievement has no habitId field, so the proposed index would be inappropriate. The existing concurrent award test checks that only one new award is reported and persisted.
 
 Deferred pagination and cookie authentication to preserve existing response and session contracts. The README describes the tradeoffs. Final local verification passed 71 tests and the Vite build. Codex also verified six authenticated pages at two widths using a disposable database. The new Streakly branding and documentation were implemented by Codex after this review.
+
+
+The supplied evidence archive contains the genuine Activity 1 screenshot and transcripts for all five activities. Other four activity screenshots were not included. Activity 4 transcript includes copied diff text. It is retained as text, not presented as a screenshot.

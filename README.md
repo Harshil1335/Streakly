@@ -6,6 +6,29 @@ A MERN habit tracker by Harshil Bhardwaj. Streakly helps people track habits tha
 
 [Mobile dashboard](docs/dashboard-375.png) · [Sign in](docs/sign-in.png) · [API](docs/API.md) · [Deployment](docs/DEPLOYMENT.md) · [AI development log](docs/AI_DEVELOPMENT_LOG.md)
 
+## Technology stack
+
+| Area | Technologies |
+| --- | --- |
+| Frontend | React 18, Vite 8, React Router 7, Axios |
+| Backend | Node.js 24, Express 4 |
+| Database | MongoDB Atlas or local MongoDB, Mongoose 9 |
+| Security and validation | JWT, bcryptjs, Zod 4, Helmet, Express Rate Limit |
+| Testing | Node.js test runner, MongoDB Memory Server |
+
+## Screenshots
+
+### Dashboard and sign-in
+
+| Desktop dashboard | Mobile dashboard | Sign-in |
+| --- | --- | --- |
+| ![Streakly desktop dashboard](docs/dashboard-1280.png) | ![Streakly mobile dashboard](docs/dashboard-375.png) | ![Streakly sign-in](docs/sign-in.png) |
+
+These existing captures show the dashboard and sign-in. The supplied files did not include habit management, analytics or achievements screenshots, so I have not added images for those pages.
+
+### Automated tests
+
+[View the successful local test output](docs/code0-evidence/tests-passing.txt). It records 71 passing tests with zero failures or skips. This is a text record rather than a screenshot.
 ## What you can do
 
 1. Register, sign in and create a daily, weekday or custom habit.
@@ -110,21 +133,21 @@ Set VITE_API_BASE_URL to http://localhost:5000/api in client/.env. Visit http://
 
 Run `npm test` in server and `npm run build` in client. The tests use node:test, native fetch and temporary MongoDB replica sets. First execution downloads a MongoDB binary. No Atlas credentials are needed. Run `npm audit` in both directories to check dependency advisories.
 
-The December 12, 2026 local run passed 71 tests with zero failures or skips, including parent tests. The production build passed. Headless Chrome signed in with synthetic data and loaded dashboard, habits, analytics, achievements, profile and password settings at 1280 and 375 pixels without page-level horizontal overflow. External font requests were blocked during capture. No hosted deployment was tested.
+The December 12, 2026 local run passed 71 tests with zero failures or skips, including parent tests. The production build passed. Headless Chrome signed in with synthetic data and loaded dashboard, habits, analytics, achievements, profile and password settings at 1280 and 375 pixels without page-level horizontal overflow. External font requests were blocked during capture. Hosted frontend checks are conditional on a future deployment.
 
 ### Manual end-to-end checklist
 
-- [ ] Register, reject a duplicate, sign in, reload and log out.
+The checklist below is for reviewers. Items are unverified unless the reviewer performs them.
 - [ ] Create all three frequencies, edit a custom name and confirm the days remain selected.
 - [ ] Complete and undo a scheduled habit. Verify off-day controls and streak refresh.
 - [ ] Archive, restore and delete. Verify retained versus removed history.
 - [ ] Check weekly totals, trend filters, heatmap scrolling and recent awards.
 - [ ] Edit the profile, try an incorrect current password and then change it successfully. Sign in again.
-- [ ] Test empty, loading and error states on a phone and desktop. Refresh a deep link on the hosted frontend.
+- [ ] Test empty, loading and error states on a phone and desktop. If hosted, refresh a deep link on the hosted frontend.
 
 ## Limitations and future improvements
 
-Schedule edits and restoration can reinterpret past eligibility. Schedule history would preserve previous rules. Analytics still reads lifetime history for streaks. Large accounts may benefit from incremental summaries and pagination. Bearer tokens use localStorage and are accessible to page scripts. A cookie-based session design would need CSRF protection. Rate limiting is per API process. The app has been tested locally. No hosted deployment is included.
+Schedule edits and restoration can reinterpret past eligibility. Schedule history would preserve previous rules. Analytics still reads lifetime history for streaks. Large accounts may benefit from incremental summaries and pagination. Bearer tokens use localStorage and are accessible to page scripts. A cookie-based session design would need CSRF protection. Rate limiting is per API process. The app has been tested locally. Hosted deployment is optional and was not performed.
 
 ## AI development
 

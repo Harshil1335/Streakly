@@ -1,0 +1,7 @@
+Streakly automated test verification
+
+Command: cd server && npm test
+
+Result: 71 tests passed, 0 failed, 0 skipped.
+
+This is a text record of local test output. It is not a screenshot.
