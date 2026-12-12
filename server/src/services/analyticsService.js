@@ -1,7 +1,8 @@
-import { prisma } from "../config/prisma.js";
-import { 
-  todayCalendarDate, 
-  addDays, 
+import { Habit } from "../models/Habit.js";
+import { HabitCheckIn } from "../models/HabitCheckIn.js";
+import {
+  toCalendarDate, todayCalendarDate,
+  addDays,
   dateRange,
   weekdayOf,
   compareDates
@@ -35,29 +36,21 @@ const getRangeDates = (range, timezone) => {
   return { startDate, endDate };
 };
 
-// Data loader to avoid multiple DB hits per request
-const loadData = async (userId, startDate, endDate) => {
-  const habits = await prisma.habit.findMany({ where: { userId } });
-  
-  // We only really need check-ins for active habits, but fetching all for user is fine.
-  // We don't bound check-ins by startDate because Best Streak and Current Streak might 
-  // extend far before startDate. We fetch all for accurate streak calculation.
-  const checkIns = await prisma.habitCheckIn.findMany({
-    where: { userId },
-    select: { habitId: true, checkInDate: true }
-  });
-
-  const checkInSet = new Set(
-    checkIns.map(c => `${c.habitId}_${c.checkInDate.toISOString().slice(0, 10)}`)
-  );
-
+export async function loadData(userId, start, end) {
+  const filter = { userId };
+  if (start && end) filter.checkInDate = { $gte: start, $lte: end };
+  const [habits, entries] = await Promise.all([
+    Habit.find({ userId }),
+    HabitCheckIn.find(filter).select("habitId checkInDate -_id").lean(),
+  ]);
+  const checkInSet = new Set(entries.map(c => c.habitId + "_" + c.checkInDate));
   return { habits, checkInSet };
-};
+}
 
 export const analyticsService = {
-  async getSummary(userId, { timezone, range = "30d" }) {
+  async getSummary(userId, { timezone, range = "30d" }, snapshot) {
     const { startDate, endDate } = getRangeDates(range, timezone);
-    const { habits, checkInSet } = await loadData(userId, startDate, endDate);
+    const { habits, checkInSet } = snapshot ?? await loadData(userId);
 
     const activeHabitsList = habits.filter(h => isHabitActiveOnDate(h, endDate, timezone));
     const activeHabits = activeHabitsList.length;
@@ -77,22 +70,14 @@ export const analyticsService = {
     const todayStats = getDayStats(habits, checkInSet, endDate, timezone);
 
     // Overall best streak requires earliestDate
-    let earliestDate = endDate;
-    for (const h of habits) {
-      const created = h.createdAt.toISOString().slice(0, 10);
-      if (created < earliestDate) earliestDate = created;
-    }
-
-    // Instead of account-wide perfect days (which are extremely rare), 
-    // the summary streak should represent the user's highest individual habit streak.
     let maxCurrentStreak = 0;
     let maxBestStreak = 0;
     let maxCurrentStreakHabit = '';
     let maxBestStreakHabit = '';
 
     for (const habit of habits) {
-      const createdDate = habit.createdAt.toISOString().slice(0, 10);
-      
+      const createdDate = toCalendarDate(habit.createdAt, timezone);
+
       const currentStreak = calculateStreakBackward(
         (dateStr) => getSingleHabitDayStats(habit, checkInSet, dateStr, timezone),
         endDate,
@@ -135,12 +120,12 @@ export const analyticsService = {
     };
   },
 
-  async getContributions(userId, { timezone, year }) {
+  async getContributions(userId, { timezone, year }, snapshot) {
     const localYear = year || parseInt(todayCalendarDate(timezone).slice(0, 4), 10);
-    const { habits, checkInSet } = await loadData(userId, null, null); // all-time data
 
     const startDate = `${localYear}-01-01`;
     const endDate = `${localYear}-12-31`;
+    const { habits, checkInSet } = snapshot ?? await loadData(userId, startDate, endDate);
     const dates = dateRange(startDate, endDate);
     const today = todayCalendarDate(timezone);
 
@@ -152,7 +137,7 @@ export const analyticsService = {
       const stats = getDayStats(habits, checkInSet, dateStr, timezone);
       const rate = safeCompletionRate(stats.completed, stats.scheduled);
       const level = getHeatmapLevel(rate, stats.scheduled);
-      
+
       return {
         date: dateStr,
         scheduled: stats.scheduled,
@@ -165,19 +150,19 @@ export const analyticsService = {
     return { year: localYear, contributions };
   },
 
-  async getWeeklyOverview(userId, { timezone }) {
+  async getWeeklyOverview(userId, { timezone }, snapshot) {
     const today = todayCalendarDate(timezone);
-    const dow = weekdayOf(today); 
+    const dow = weekdayOf(today);
     // Dow: 0=Sun, 1=Mon, ..., 6=Sat
     // Make Monday=0, Sunday=6
     const daysSinceMonday = dow === 0 ? 6 : dow - 1;
-    
+
     const weekStart = addDays(today, -daysSinceMonday);
     const weekEnd = addDays(weekStart, 6);
     const dates = dateRange(weekStart, weekEnd);
 
-    const { habits, checkInSet } = await loadData(userId, null, null);
-    
+    const { habits, checkInSet } = snapshot ?? await loadData(userId);
+
     const wdNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
     const days = dates.map(dateStr => {
@@ -190,7 +175,7 @@ export const analyticsService = {
           completionRate: 0
         };
       }
-      
+
       const stats = getDayStats(habits, checkInSet, dateStr, timezone);
       return {
         date: dateStr,
@@ -204,16 +189,16 @@ export const analyticsService = {
     return { weekStart, weekEnd, days };
   },
 
-  async getHabitsPerformance(userId, { timezone, range = "30d", sort = "highestCompletion" }) {
+  async getHabitsPerformance(userId, { timezone, range = "30d", sort = "highestCompletion" }, snapshot) {
     const { startDate, endDate } = getRangeDates(range, timezone);
-    const { habits, checkInSet } = await loadData(userId, null, null);
+    const { habits, checkInSet } = snapshot ?? await loadData(userId);
 
     const habitPerformances = [];
 
     for (const habit of habits) {
       // Must have been active at some point during the range
-      if (habit.archivedAt && habit.archivedAt.toISOString().slice(0, 10) < startDate) continue;
-      if (habit.createdAt.toISOString().slice(0, 10) > endDate) continue;
+      if (habit.archivedAt && toCalendarDate(habit.archivedAt, timezone) < startDate) continue;
+      if (toCalendarDate(habit.createdAt, timezone) > endDate) continue;
 
       let scheduled = 0;
       let completed = 0;
@@ -223,14 +208,14 @@ export const analyticsService = {
         completed += stats.completed;
       }
 
-      // If it wasn't scheduled at all during this range, skip it if you want, 
+      // If it wasn't scheduled at all during this range, skip it if you want,
       // but let's include it if it was active.
       if (scheduled === 0 && !isHabitActiveOnDate(habit, endDate, timezone)) {
          continue; // Archived and never scheduled in range
       }
 
-      const createdDate = habit.createdAt.toISOString().slice(0, 10);
-      
+      const createdDate = toCalendarDate(habit.createdAt, timezone);
+
       const currentStreak = calculateStreakBackward(
         (dateStr) => getSingleHabitDayStats(habit, checkInSet, dateStr, timezone),
         endDate,
@@ -272,13 +257,14 @@ export const analyticsService = {
 
   async getDashboardAnalytics(userId, { timezone }) {
     // A composite endpoint
-    const summaryData = await this.getSummary(userId, { timezone, range: "year" });
-    const contributionsData = await this.getContributions(userId, { timezone, year: null });
-    const weeklyData = await this.getWeeklyOverview(userId, { timezone });
-    
+    const snapshot = await loadData(userId);
+    const summaryData = await this.getSummary(userId, { timezone, range: "year" }, snapshot);
+    const contributionsData = await this.getContributions(userId, { timezone, year: null }, snapshot);
+    const weeklyData = await this.getWeeklyOverview(userId, { timezone }, snapshot);
+
     // Top streaks using all-time data but we can just use getHabitsPerformance
-    const perfData = await this.getHabitsPerformance(userId, { timezone, range: "30d", sort: "longestStreak" });
-    
+    const perfData = await this.getHabitsPerformance(userId, { timezone, range: "30d", sort: "longestStreak" }, snapshot);
+
     const topStreaks = perfData.habits
       .filter(h => h.isActive) // only active
       .sort((a, b) => {
@@ -306,7 +292,7 @@ export const analyticsService = {
   async getTrend(userId, { timezone, range = "30d" }) {
     const { startDate, endDate } = getRangeDates(range, timezone);
     const { habits, checkInSet } = await loadData(userId, startDate, endDate);
-    
+
     let granularity = "day";
     if (range === "90d") granularity = "week";
     if (range === "year") granularity = "month";
@@ -318,7 +304,7 @@ export const analyticsService = {
       if (granularity === "day") return addDays(dateStr, 1);
       if (granularity === "week") return addDays(dateStr, 7);
       if (granularity === "month") {
-        // approximate 30 days or proper month boundary? 
+        // approximate 30 days or proper month boundary?
         // Using strict month boundary:
         const d = new Date(`${dateStr}T12:00:00Z`);
         d.setUTCMonth(d.getUTCMonth() + 1);
@@ -363,15 +349,15 @@ export const analyticsService = {
 
   async getInsights(userId, { timezone, range = "30d" }) {
     const perfData = await this.getHabitsPerformance(userId, { timezone, range, sort: "highestCompletion" });
-    
+
     if (perfData.habits.length === 0) {
       return { insights: [{ title: "No data", description: "More insights will appear as you build your habit history." }] };
     }
 
     const insights = [];
-    
+
     const active = perfData.habits.filter(h => h.scheduledOpportunities > 0);
-    
+
     if (active.length > 0) {
       const best = active.reduce((prev, curr) => (prev.completionRate > curr.completionRate ? prev : curr));
       if (best.completionRate > 0) {
@@ -380,7 +366,7 @@ export const analyticsService = {
           description: `You're crushing it with "${best.name}" at a ${best.completionRate}% completion rate.`
         });
       }
-      
+
       const worst = active.reduce((prev, curr) => (prev.completionRate < curr.completionRate ? prev : curr));
       if (worst.completionRate < 50 && best.id !== worst.id) {
         insights.push({

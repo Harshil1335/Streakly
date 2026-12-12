@@ -21,6 +21,3 @@ dist-ssr/
 Thumbs.db
 .vscode/
 .idea/
-
-# Prisma
-# DO NOT ignore prisma/migrations or schema.prisma

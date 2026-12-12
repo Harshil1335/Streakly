@@ -1,3 +1,4 @@
+import rateLimit from "express-rate-limit";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -5,9 +6,10 @@ import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./utils/errors.js";
 import { authRoutes } from "./routes/authRoutes.js";
-import { habitRoutes } from "./routes/habitRoutes.js";
+
 import { analyticsRoutes } from "./routes/analyticsRoutes.js";
 import { achievementRoutes } from "./routes/achievementRoutes.js";
+import { habitRoutes } from "./routes/habitRoutes.js";
 
 const app = express();
 
@@ -25,12 +27,17 @@ app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     success: true,
-    message: "HabitForge API is running",
+    message: "Streakly API is running",
     data: {
       environment: env.NODE_ENV,
     },
   });
 });
+
+app.use("/api", rateLimit({
+  windowMs: 60_000, max: 180, standardHeaders: true, legacyHeaders: false,
+  message: { success: false, error: { code: "RATE_LIMIT", message: "Please retry in a minute." } },
+}));
 
 // Routes
 app.use("/api/auth", authRoutes);

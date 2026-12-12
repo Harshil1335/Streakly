@@ -6,15 +6,15 @@ const targetDaysSchema = z
   .array(z.number().int().min(0, "Invalid weekday").max(6, "Invalid weekday"))
   .optional()
   .transform((val) => {
-    if (!val) return [];
+    if (!val) return undefined;
     // Remove duplicates and sort
     return Array.from(new Set(val)).sort();
   });
 
 export const createHabitSchema = z.object({
-  name: z.string({ required_error: "Name is required" }).trim().min(1, "Name is required").max(100, "Name is too long"),
+  name: z.string({ error: "Name is required" }).trim().min(1, "Name is required").max(100, "Name is too long"),
   description: z.string().trim().max(1000, "Description is too long").optional().nullable(),
-  icon: z.string().trim().max(50, "Icon name is too long").default("target"),
+  icon: z.string().trim().min(1).max(50, "Icon name is too long").default("target"),
   color: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "Must be a valid hex color (e.g., #10b981)").default("#10b981"),
   frequencyType: z.enum(frequencyTypes).default("DAILY"),
   targetDays: targetDaysSchema,
@@ -31,7 +31,7 @@ export const createHabitSchema = z.object({
 export const updateHabitSchema = z.object({
   name: z.string().trim().min(1, "Name cannot be empty").max(100, "Name is too long").optional(),
   description: z.string().trim().max(1000, "Description is too long").optional().nullable(),
-  icon: z.string().trim().max(50, "Icon name is too long").optional(),
+  icon: z.string().trim().min(1).max(50, "Icon name is too long").optional(),
   color: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "Must be a valid hex color (e.g., #10b981)").optional(),
   frequencyType: z.enum(frequencyTypes).optional(),
   targetDays: targetDaysSchema,
@@ -51,7 +51,7 @@ export const updateHabitSchema = z.object({
 });
 
 export const checkInSchema = z.object({
-  timezone: z.string({ required_error: "Timezone is required" }).trim().refine(val => {
+  timezone: z.string({ error: "Timezone is required" }).trim().refine(val => {
     try {
       Intl.DateTimeFormat(undefined, { timeZone: val });
       return true;

@@ -1,6 +1,5 @@
 /**
  * System achievement definitions for HabitForge.
- * Matches prisma/schema.prisma RequirementType enum:
  * HABIT_COUNT, TOTAL_CHECKINS, HABIT_BEST_STREAK, OVERALL_BEST_STREAK
  */
 export const ACHIEVEMENTS_CATALOG = [

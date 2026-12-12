@@ -1,42 +1,22 @@
 import { app } from "./app.js";
-import { prisma } from "./config/prisma.js";
+import { connectDatabase, disconnectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
+import { once } from "node:events";
 
-let server;
-
-async function startServer() {
-  try {
-    // Attempt to connect to the database to ensure it's available
-    await prisma.$connect();
-    console.log("✅ Database connected successfully.");
-
-    server = app.listen(env.PORT, () => {
-      console.log(`🚀 Server started on port ${env.PORT} in ${env.NODE_ENV} mode.`);
-    });
-  } catch (error) {
-    console.error("❌ Error starting server:", error);
-    await prisma.$disconnect();
-    process.exit(1);
-  }
+try {
+  const connection = await connectDatabase(env.MONGODB_URI);
+  connection.on("error", error => console.error("Database connection error", error.name));
+  await Promise.all(Object.values(connection.models).map(model => model.init()));
+  const server = app.listen(env.PORT);
+  await once(server, "listening");
+  console.log("Streakly API listening on port", env.PORT);
+  const shutdown = () => server.close(async () => {
+    await disconnectDatabase();
+  });
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+} catch (error) {
+  console.error("Server startup failed", error.name);
+  await disconnectDatabase();
+  process.exitCode = 1;
 }
-
-startServer();
-
-// Graceful shutdown handling
-const shutdown = async (signal) => {
-  console.log(`\n${signal} received. Shutting down gracefully...`);
-  if (server) {
-    server.close(async () => {
-      console.log("HTTP server closed.");
-      await prisma.$disconnect();
-      console.log("Prisma disconnected.");
-      process.exit(0);
-    });
-  } else {
-    await prisma.$disconnect();
-    process.exit(0);
-  }
-};
-
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));

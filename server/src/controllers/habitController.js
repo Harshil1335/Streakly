@@ -1,3 +1,14 @@
+import { achievementService } from "../services/achievementService.js";
+import { checkInSchema } from "../validators/habitValidator.js";
+
+// Do not report a committed habit operation as failed if badge refresh fails.
+async function refreshAwards(userId, timezone) {
+  try {
+    await achievementService.evaluateAchievements(userId, timezone);
+  } catch (error) {
+    console.error("Achievement refresh failed", error.name);
+  }
+}
 import { habitService } from "../services/habitService.js";
 import { checkInService } from "../services/checkInService.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -6,6 +17,8 @@ import { badRequest } from "../utils/errors.js";
 
 export const createHabit = asyncHandler(async (req, res) => {
   const habit = await habitService.createHabit(req.user.id, req.body);
+  const parsed = checkInSchema.safeParse(req.query);
+  await refreshAwards(req.user.id, parsed.success ? parsed.data.timezone : "UTC");
   return created(res, { habit });
 });
 
@@ -48,6 +61,7 @@ export const deleteHabit = asyncHandler(async (req, res) => {
 export const checkInHabit = asyncHandler(async (req, res) => {
   const { timezone } = req.body;
   const checkIn = await checkInService.checkInHabit(req.user.id, req.params.id, timezone);
+  await refreshAwards(req.user.id, timezone);
   return created(res, { checkIn });
 });
 

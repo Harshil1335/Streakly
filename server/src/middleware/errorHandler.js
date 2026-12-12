@@ -1,19 +1,13 @@
 import { AppError } from "../utils/errors.js";
 import { fail } from "../utils/apiResponse.js";
-import { env } from "../config/env.js";
 
 export const errorHandler = (err, req, res, next) => {
-  // Log the error for debugging
-  console.error("Error:", err);
-
-  if (err instanceof AppError) {
-    return fail(res, err.statusCode, err.message, err.code);
+  if (res.headersSent) return next(err);
+  if (err instanceof AppError) return fail(res, err.statusCode, err.message, err.code);
+  if (err.status === 413) return fail(res, 413, "Request too large", "PAYLOAD_TOO_LARGE");
+  if (err.status === 400 || ["CastError", "ValidationError"].includes(err.name)) {
+    return fail(res, 400, "Invalid request", "VALIDATION_ERROR");
   }
-
-  // Handle generic or unknown errors
-  const statusCode = err.status || 500;
-  const message = env.NODE_ENV === "development" ? err.message : "Internal Server Error";
-  const code = err.code || "INTERNAL_SERVER_ERROR";
-
-  return fail(res, statusCode, message, code);
+  console.error("Request failed", err.name);
+  return fail(res, 500, "Internal Server Error", "INTERNAL_SERVER_ERROR");
 };
